@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
   "/api/auth/reset-password", // also covers /api/auth/reset-password/validate
   "/auth/register",
   "/api/auth/register/",
+  "/api/auth/google/",
   "/api/location",
   "/api/history",
   "/403",
