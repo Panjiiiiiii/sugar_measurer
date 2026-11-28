@@ -10,20 +10,25 @@ datasource db {
 }
 
 model user {
-  id               String              @id @default(uuid())
-  name             String
-  password         String
-  role             role
-  created_at       DateTime            @default(now())
-  updated_at       DateTime            @updatedAt
-  location_id      String
-  email            String              @unique
-  location         location            @relation(fields: [location_id], references: [id])
-  logTransfers     logTransfer[]
-  transactions     transaction[]
-  notification     notification[]
-  pushSubscription push_subscription[]
-  sugarPriceLogs   sugar_price_log[]
+  id                  String                 @id @default(uuid())
+  name                String
+  password            String
+  role                role
+  created_at          DateTime               @default(now())
+  updated_at          DateTime               @updatedAt
+  location_id         String
+  email               String                 @unique
+  status              user_status            @default(active)
+  email_verified_at   DateTime?
+  auth_provider       auth_provider          @default(local)
+  google_sub          String?                @unique
+  location            location               @relation(fields: [location_id], references: [id])
+  logTransfers        logTransfer[]
+  transactions        transaction[]
+  notification        notification[]
+  pushSubscription    push_subscription[]
+  sugarPriceLogs      sugar_price_log[]
+  passwordResetTokens password_reset_token[]
 
   @@map("users")
 }
@@ -40,12 +45,12 @@ model owner {
 }
 
 model location {
-  id              String        @id @default(uuid())
+  id              String            @id @default(uuid())
   name            String
   sugar_price     Int
-  created_at      DateTime      @default(now())
-  updated_at      DateTime      @updatedAt
-  account_balance Int?          @default(0)
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @updatedAt
+  account_balance Int?              @default(0)
   account_number  String?
   logTransfer     logTransfer[]
   transactions    transaction[]
@@ -136,6 +141,59 @@ model sugar_price_log {
   user        user?    @relation(fields: [changed_by], references: [id], onDelete: SetNull)
 
   @@index([location_id, created_at])
+}
+
+model otp_code {
+  id          String      @id @default(uuid())
+  email       String
+  purpose     otp_purpose
+  code_hash   String
+  /// Pending registration data: { name, role, location_id, password_hash }. Never plaintext.
+  payload     Json?
+  expires_at  DateTime
+  attempts    Int         @default(0)
+  consumed_at DateTime?
+  created_at  DateTime    @default(now())
+
+  @@index([email, purpose])
+}
+
+model password_reset_token {
+  id         String    @id @default(uuid())
+  user_id    String
+  /// sha256 hex of the raw token; the raw token is only ever sent by email
+  token_hash String    @unique
+  expires_at DateTime
+  used_at    DateTime?
+  created_at DateTime  @default(now())
+  user       user      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+}
+
+/// One row per counted action, used by lib/rate-limit.ts (DB-backed so it works on serverless)
+model rate_limit_hit {
+  id         String   @id @default(uuid())
+  key        String
+  created_at DateTime @default(now())
+
+  @@index([key, created_at])
+}
+
+enum user_status {
+  pending
+  active
+  disabled
+}
+
+enum auth_provider {
+  local
+  google
+}
+
+enum otp_purpose {
+  register
+  reset
 }
 
 enum role {
