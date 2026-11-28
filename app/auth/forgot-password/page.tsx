@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -60,12 +61,12 @@ export default function ForgotPasswordPage() {
               <div className="p-3.5 rounded-xl bg-green-50 border border-green-100 text-green-700 text-xs font-semibold text-center leading-relaxed">
                 {sentMessage}
               </div>
-              <a
+              <Link
                 href="/auth/login"
                 className="py-3 px-4 rounded-xl bg-[#009b4c] hover:bg-[#008741] text-white text-[13px] font-bold transition-all text-center"
               >
                 Kembali ke Login
-              </a>
+              </Link>
             </div>
           ) : (
           <form onSubmit={handleSubmit} className="p-8 flex flex-col">

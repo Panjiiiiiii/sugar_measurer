@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { Eye, EyeSlash, CheckCircle } from "@phosphor-icons/react";
 
 interface PasswordRule {
@@ -19,7 +20,7 @@ const PASSWORD_RULES: PasswordRule[] = [
 function ResetPasswordContent() {
   const searchParams  = useSearchParams();
   const router        = useRouter();
-  const email         = searchParams.get("email") ?? "";
+  const token         = searchParams.get("token") ?? "";
 
   const [newPassword,     setNewPassword]     = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -28,10 +29,18 @@ function ResetPasswordContent() {
   const [loading,         setLoading]         = useState(false);
   const [error,           setError]           = useState<string | null>(null);
   const [success,         setSuccess]         = useState(false);
+  const [tokenValid,      setTokenValid]      = useState<boolean | null>(null);
 
+  // Cek token lebih awal supaya tautan kedaluwarsa langsung ketahuan
   useEffect(() => {
-    if (!email) router.replace("/auth/forgot-password");
-  }, [email, router]);
+    if (!token) { setTokenValid(false); return; }
+    let cancelled = false;
+    fetch(`/api/auth/reset-password/validate?token=${encodeURIComponent(token)}`)
+      .then((res) => res.json())
+      .then((data) => { if (!cancelled) setTokenValid(data.valid === true); })
+      .catch(() => { if (!cancelled) setTokenValid(false); });
+    return () => { cancelled = true; };
+  }, [token]);
 
   const allRulesPassed  = PASSWORD_RULES.every((r) => r.test(newPassword));
   const passwordsMatch  = newPassword === confirmPassword && confirmPassword.length > 0;
@@ -48,7 +57,11 @@ function ResetPasswordContent() {
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, new_password: newPassword }),
+        body: JSON.stringify({
+          token,
+          new_password: newPassword,
+          confirm_password: confirmPassword,
+        }),
       });
 
       const data = await res.json();
@@ -63,7 +76,7 @@ function ResetPasswordContent() {
     }
   };
 
-  if (!email) return null;
+  if (tokenValid === null) return null;
 
   return (
     <div className="min-h-screen w-full bg-[#f4f5f7] flex items-center justify-center py-12">
@@ -86,7 +99,20 @@ function ResetPasswordContent() {
           </div>
 
           <div className="p-8">
-            {success ? (
+            {!tokenValid ? (
+              <div className="flex flex-col items-center gap-5 py-2 text-center">
+                <p className="text-sm font-bold text-gray-900">Tautan reset tidak valid atau sudah kedaluwarsa</p>
+                <p className="text-xs text-gray-400 leading-relaxed">
+                  Silakan minta tautan reset password yang baru.
+                </p>
+                <Link
+                  href="/auth/forgot-password"
+                  className="w-full py-3 px-4 rounded-xl bg-[#009b4c] hover:bg-[#008741] text-white text-[13px] font-bold transition-all text-center"
+                >
+                  Minta Tautan Baru
+                </Link>
+              </div>
+            ) : success ? (
               <div className="flex flex-col items-center gap-4 py-4 text-center">
                 <CheckCircle size={52} weight="duotone" className="text-[#009b4c]" />
                 <div>
@@ -97,7 +123,7 @@ function ResetPasswordContent() {
             ) : (
               <form onSubmit={handleSubmit} className="flex flex-col gap-5">
                 <p className="text-xs text-gray-400 -mt-1 leading-relaxed">
-                  Reset password untuk akun <span className="font-bold text-gray-600">{email}</span>
+                  Masukkan password baru untuk akun kamu.
                 </p>
 
                 {error && (
