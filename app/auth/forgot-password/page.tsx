@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export default function ForgotPasswordPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
+  const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,12 +25,13 @@ export default function ForgotPasswordPage() {
 
       const data = await res.json();
 
-      if (!res.ok) throw new Error(data.message || "Email tidak ditemukan");
+      if (!res.ok) throw new Error(data.message || "Terjadi kesalahan");
 
-      // Redirect langsung ke reset password dengan email sebagai query param
-      router.push(`/auth/reset-password?email=${encodeURIComponent(email)}`);
+      // Respons selalu sama, baik email terdaftar maupun tidak
+      setSentMessage(data.message);
     } catch (err: any) {
       setError(err.message || "Terjadi kesalahan");
+    } finally {
       setLoading(false);
     }
   };
@@ -55,6 +56,19 @@ export default function ForgotPasswordPage() {
             <h2 className="text-white text-[16px] font-semibold select-none">Lupa Password</h2>
           </div>
 
+          {sentMessage ? (
+            <div className="p-8 flex flex-col gap-6">
+              <div className="p-3.5 rounded-xl bg-green-50 border border-green-100 text-green-700 text-xs font-semibold text-center leading-relaxed">
+                {sentMessage}
+              </div>
+              <Link
+                href="/auth/login"
+                className="py-3 px-4 rounded-xl bg-[#009b4c] hover:bg-[#008741] text-white text-[13px] font-bold transition-all text-center"
+              >
+                Kembali ke Login
+              </Link>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="p-8 flex flex-col">
             <p className="text-xs text-gray-400 mb-6 leading-relaxed">
               Masukkan email akun kamu untuk melanjutkan reset password.
@@ -90,10 +104,11 @@ export default function ForgotPasswordPage() {
                 disabled={loading}
                 className="flex-1 py-3 px-4 rounded-xl bg-[#009b4c] hover:bg-[#008741] text-white text-[13px] font-bold transition-all shadow-sm disabled:opacity-50"
               >
-                {loading ? "Memeriksa..." : "Lanjutkan"}
+                {loading ? "Mengirim..." : "Kirim Tautan"}
               </button>
             </div>
           </form>
+          )}
         </div>
       </div>
     </div>

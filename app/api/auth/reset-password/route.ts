@@ -1,41 +1,60 @@
-import { prisma } from "@/lib/prisma";
 import bcrypt from "bcrypt";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { findValidResetToken } from "@/lib/auth/password-reset";
+import { firstIssue, PASSWORD_MISMATCH, passwordSchema, readJson } from "@/lib/auth/validation";
+
+// Token-based reset only. The old email-only reset no longer exists.
+
+const INVALID = "Token reset tidak valid atau sudah kedaluwarsa";
+
+const bodySchema = z
+  .object({
+    token: z.string({ error: INVALID }).min(1, { error: INVALID }),
+    new_password: passwordSchema,
+    confirm_password: z.string({ error: "Konfirmasi password wajib diisi" }),
+  })
+  .refine((d) => d.new_password === d.confirm_password, {
+    error: PASSWORD_MISMATCH,
+    path: ["confirm_password"],
+  });
+
+class TokenAlreadyUsed extends Error {}
 
 export async function POST(request: Request) {
   try {
-    const { email, new_password } = await request.json();
+    const parsed = bodySchema.safeParse(await readJson(request));
+    if (!parsed.success) {
+      return Response.json({ message: firstIssue(parsed.error) }, { status: 400 });
+    }
+    const { token, new_password } = parsed.data;
 
-    if (!email || !new_password) {
-      return Response.json(
-        { message: "Email dan password baru wajib diisi" },
-        { status: 400 }
-      );
+    const record = await findValidResetToken(token);
+    if (!record) {
+      return Response.json({ message: INVALID }, { status: 400 });
     }
 
-    // Validasi password
-    const rules = [
-      { test: new_password.length >= 8,          msg: "Password minimal 8 karakter" },
-      { test: /[0-9]/.test(new_password),         msg: "Password harus mengandung angka" },
-      { test: /[A-Z]/.test(new_password),         msg: "Password harus mengandung huruf kapital" },
-      { test: /[^a-zA-Z0-9]/.test(new_password),  msg: "Password harus mengandung karakter unik" },
-    ];
+    const passwordHash = await bcrypt.hash(new_password, 12);
+    const now = new Date();
 
-    const failed = rules.find((r) => !r.test);
-    if (failed) {
-      return Response.json({ message: failed.msg }, { status: 400 });
-    }
+    await prisma.$transaction(async (tx) => {
+      // Single use: only one request can flip used_at from null.
+      const claimed = await tx.password_reset_token.updateMany({
+        where: { id: record.id, used_at: null, expires_at: { gt: now } },
+        data: { used_at: now },
+      });
+      if (claimed.count === 0) throw new TokenAlreadyUsed();
 
-    const user = await prisma.user.findUnique({ where: { email } });
+      await tx.user.update({
+        where: { id: record.user_id },
+        data: { password: passwordHash },
+      });
 
-    if (!user) {
-      return Response.json({ message: "Email tidak ditemukan" }, { status: 404 });
-    }
-
-    const hashedPassword = await bcrypt.hash(new_password, 12);
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { password: hashedPassword },
+      // Invalidate any other outstanding links for this user.
+      await tx.password_reset_token.updateMany({
+        where: { user_id: record.user_id, used_at: null },
+        data: { used_at: now },
+      });
     });
 
     return Response.json(
@@ -43,6 +62,9 @@ export async function POST(request: Request) {
       { status: 200 }
     );
   } catch (error) {
+    if (error instanceof TokenAlreadyUsed) {
+      return Response.json({ message: INVALID }, { status: 400 });
+    }
     console.error("Reset password error:", error);
     return Response.json({ message: "Terjadi kesalahan server" }, { status: 500 });
   }

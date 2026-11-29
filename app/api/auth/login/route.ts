@@ -1,7 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
-import { cookies } from "next/headers";
+import {
+  inactiveStatusMessage,
+  JwtSecretMissingError,
+  publicUser,
+  setSessionCookie,
+} from "@/lib/auth/session";
 
 export async function POST(request: Request) {
   try {
@@ -37,51 +41,34 @@ export async function POST(request: Request) {
       );
     }
 
-    const jwtSecret = process.env.JWT_SECRET;
-    if (!jwtSecret) {
+    // Checked only after the password matches, so the account status is not
+    // disclosed to someone who does not know the password.
+    if (user.status !== "active") {
       return Response.json(
-        { message: "JWT secret is not configured", data: null },
-        { status: 500 }
+        { message: inactiveStatusMessage(user.status), data: null },
+        { status: 403 }
       );
     }
 
-    const token = jwt.sign(
-      {
-        sub: user.id,
-        email: user.email,
-        role: user.role,
-        location_id: user.location_id,
-      },
-      jwtSecret,
-      { expiresIn: "7d" }
-    );
-
     // Set httpOnly cookie — aman dari XSS
-    const cookieStore = await cookies();
-    cookieStore.set("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 hari
-      path: "/",
-    });
+    await setSessionCookie(user);
 
     // Return info user (tanpa token di body) untuk keperluan redirect di client
     return Response.json(
       {
         statusCode: 200,
         message: "Login successful",
-        data: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          location_id: user.location_id,
-        },
+        data: publicUser(user),
       },
       { status: 200 }
     );
   } catch (error) {
+    if (error instanceof JwtSecretMissingError) {
+      return Response.json(
+        { message: "JWT secret is not configured", data: null },
+        { status: 500 }
+      );
+    }
     console.error("Login error:", error);
     return Response.json(
       { message: "An error occurred during login", data: null },
