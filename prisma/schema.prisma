@@ -10,25 +10,27 @@ datasource db {
 }
 
 model user {
-  id                  String                 @id @default(uuid())
-  name                String
-  password            String
-  role                role
-  created_at          DateTime               @default(now())
-  updated_at          DateTime               @updatedAt
-  location_id         String
-  email               String                 @unique
-  status              user_status            @default(active)
-  email_verified_at   DateTime?
-  auth_provider       auth_provider          @default(local)
-  google_sub          String?                @unique
-  location            location               @relation(fields: [location_id], references: [id])
-  logTransfers        logTransfer[]
-  transactions        transaction[]
-  notification        notification[]
-  pushSubscription    push_subscription[]
-  sugarPriceLogs      sugar_price_log[]
-  passwordResetTokens password_reset_token[]
+  id                   String                 @id @default(uuid())
+  name                 String
+  password             String
+  role                 role
+  created_at           DateTime               @default(now())
+  updated_at           DateTime               @updatedAt
+  location_id          String
+  email                String                 @unique
+  status               user_status            @default(active)
+  email_verified_at    DateTime?
+  auth_provider        auth_provider          @default(local)
+  google_sub           String?                @unique
+  /// Set when an admin issues a generated temporary password; login then forces a change.
+  must_change_password Boolean                @default(false)
+  location             location               @relation(fields: [location_id], references: [id])
+  logTransfers         logTransfer[]
+  transactions         transaction[]
+  notification         notification[]
+  pushSubscription     push_subscription[]
+  sugarPriceLogs       sugar_price_log[]
+  passwordResetTokens  password_reset_token[]
 
   @@map("users")
 }
@@ -171,6 +173,20 @@ model password_reset_token {
   @@index([user_id])
 }
 
+/// Every admin write (user create/update/approve/reject/delete/recovery).
+/// No foreign keys on purpose: log rows must survive deletion of either user.
+model admin_audit_log {
+  id             String   @id @default(uuid())
+  admin_id       String
+  action         String
+  target_user_id String?
+  details        Json?
+  created_at     DateTime @default(now())
+
+  @@index([admin_id, created_at])
+  @@index([target_user_id, created_at])
+}
+
 /// One row per counted action, used by lib/rate-limit.ts (DB-backed so it works on serverless)
 model rate_limit_hit {
   id         String   @id @default(uuid())
@@ -200,6 +216,7 @@ enum role {
   operator
   finance
   manager
+  admin
 }
 
 enum ownership_type {

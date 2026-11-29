@@ -1,78 +1,23 @@
 "use client";
 
 import React from "react";
-import {
-  CaretDown,
-  ArrowUp,
-  ArrowDown,
-  PencilSimple,
-  CaretRight,
-  X,
-} from "@phosphor-icons/react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+import { PencilSimple, CaretRight, X } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import axios from "@/lib/axios";
-
-// ── Types ──────────────────────────────────────────────────────────────────────
-
-type FilterType = "today" | "week" | "month" | "year" | "all";
-
-interface LocationCard {
-  id: string;
-  name: string;
-  sugar_price: number;
-  account_balance: number;
-  paid_tonase: number;
-  queue_tonase: number;
-  transaction_in: number;
-  transaction_out: number;
-}
-
-interface DashboardData {
-  filter: FilterType;
-  kpi: {
-    total_kas: number;
-    total_tonase: number;
-    total_transaksi_keluar: number;
-  };
-  chart: {
-    location_id: string | null;
-    data: { label: string; tonase: number }[];
-  };
-  locations: LocationCard[];
-}
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-function formatRupiah(value: number) {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function formatKw(value: number) {
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value / 100) + " Kw";
-}
-
-const FILTER_OPTIONS: { label: string; value: FilterType }[] = [
-  { label: "Today", value: "today" },
-  { label: "Week", value: "week" },
-  { label: "Month", value: "month" },
-  { label: "Year", value: "year" },
-  { label: "All", value: "all" },
-];
+import { SummaryCard } from "@/components/dashboard/SummaryCard";
+import { DashboardDropdown } from "@/components/dashboard/DashboardDropdown";
+import { ChartCard } from "@/components/dashboard/ChartCard";
+import TonaseChart from "@/components/dashboard/TonaseChart";
+import {
+  FILTER_OPTIONS,
+  filterLabel as getFilterLabel,
+  formatKw,
+  formatRupiah,
+  type DashboardData,
+  type DashboardLocationCard as LocationCard,
+  type FilterType,
+} from "@/lib/dashboard";
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 
@@ -82,8 +27,6 @@ export default function DynamicDashboard() {
   const role = !roleRaw || roleRaw === "undefined" ? "manager" : roleRaw;
 
   const [filter, setFilter] = React.useState<FilterType>("today");
-  const [isDateDropdownOpen, setIsDateDropdownOpen] = React.useState(false);
-  const [isLocationDropdownOpen, setIsLocationDropdownOpen] = React.useState(false);
 
   // Chart location selector — driven by data from API
   const [selectedChartLocId, setSelectedChartLocId] = React.useState<string | null>(null);
@@ -158,10 +101,7 @@ export default function DynamicDashboard() {
 
   // ── Derived values ─────────────────────────────────────────────────────────
 
-  const selectedChartLocName =
-    data?.locations.find((l) => l.id === selectedChartLocId)?.name ?? "Semua";
-
-  const filterLabel = FILTER_OPTIONS.find((o) => o.value === filter)?.label ?? "Today";
+  const filterLabel = getFilterLabel(filter);
 
   const chartData = data?.chart.data ?? [];
 
@@ -230,42 +170,7 @@ export default function DynamicDashboard() {
       <div className="space-y-8">
         {/* Date Filter */}
         <div className="relative z-20">
-          <button
-            onClick={() => setIsDateDropdownOpen(!isDateDropdownOpen)}
-            suppressHydrationWarning
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl shadow-sm text-sm font-bold text-gray-900 hover:bg-gray-50 transition-all min-w-[120px] justify-between"
-          >
-            {filterLabel}
-            <CaretDown
-              size={16}
-              weight="bold"
-              className={`transition-transform duration-200 ${isDateDropdownOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-
-          {isDateDropdownOpen && (
-            <>
-              <div className="fixed inset-0 z-10" onClick={() => setIsDateDropdownOpen(false)} />
-              <div className="absolute top-full left-0 mt-2 w-48 bg-white border border-gray-100 rounded-2xl shadow-xl z-20 py-2 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-200">
-                {FILTER_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    onClick={() => {
-                      setFilter(opt.value);
-                      setIsDateDropdownOpen(false);
-                    }}
-                    className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                      filter === opt.value
-                        ? "bg-blue-50 text-[#0095FF] font-bold"
-                        : "text-gray-600 hover:bg-gray-50 font-semibold"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          <DashboardDropdown value={filter} options={FILTER_OPTIONS} onChange={setFilter} />
         </div>
 
         {/* Summary Cards */}
@@ -291,95 +196,22 @@ export default function DynamicDashboard() {
         </div>
 
         {/* Chart Section */}
-        <div className="bg-white border border-gray-100 rounded-2xl p-8 shadow-sm">
-          <div className="flex items-center justify-between mb-8">
-            <div className="flex items-center gap-3">
-              <h2 className="text-xl font-bold text-gray-900">Total Tonase</h2>
-              <span className="px-3 py-1 bg-blue-50 text-[#0095FF] text-xs font-bold rounded-lg">
-                {filterLabel}
-              </span>
-            </div>
-
-            {/* Location dropdown for chart */}
-            <div className="relative">
-              <button
-                onClick={() => setIsLocationDropdownOpen(!isLocationDropdownOpen)}
-                suppressHydrationWarning
-                className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 hover:bg-gray-50 transition-all min-w-[120px] justify-between"
-              >
-                {selectedChartLocName}
-                <CaretDown
-                  size={14}
-                  weight="bold"
-                  className={`transition-transform duration-200 ${isLocationDropdownOpen ? "rotate-180" : ""}`}
-                />
-              </button>
-
-              {isLocationDropdownOpen && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setIsLocationDropdownOpen(false)} />
-                  <div className="absolute top-full right-0 mt-2 w-48 bg-white border border-gray-100 rounded-2xl shadow-xl z-20 py-2 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-200">
-                    {(data?.locations ?? []).map((loc) => (
-                      <button
-                        key={loc.id}
-                        onClick={() => {
-                          setSelectedChartLocId(loc.id);
-                          setIsLocationDropdownOpen(false);
-                        }}
-                        className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                          selectedChartLocId === loc.id
-                            ? "bg-blue-50 text-[#0095FF] font-bold"
-                            : "text-gray-600 hover:bg-gray-50 font-semibold"
-                        }`}
-                      >
-                        {loc.name}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="h-[300px] w-full">
-            {isLoading ? (
-              <div className="h-full flex items-center justify-center text-gray-300 text-sm font-semibold">
-                Memuat data...
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--chart-grid)" />
-                  <XAxis
-                    dataKey="label"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: "#9CA3AF", fontSize: 12 }}
-                    dy={10}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: "#9CA3AF", fontSize: 12 }}
-                  />
-                  <Tooltip
-                    cursor={false}
-                    contentStyle={{
-                      borderRadius: "16px",
-                      border: "none",
-                      boxShadow: "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
-                      padding: "12px 16px",
-                    }}
-                    labelStyle={{ color: "#111827", fontWeight: "800", fontSize: "12px", display: "block", marginBottom: "4px" }}
-                    itemStyle={{ color: "#0095FF", fontWeight: "800", fontSize: "14px", padding: "0" }}
-                    formatter={(value: any) => [`${(Number(value || 0) / 100).toLocaleString("id-ID", { maximumFractionDigits: 2 })} Kw`, "Tonase"]}
-                  />
-                  <Bar dataKey="tonase" barSize={24} isAnimationActive={false} shape={<CustomBar />} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
+        <ChartCard
+          title="Total Tonase"
+          tag={filterLabel}
+          action={
+            <DashboardDropdown
+              variant="chart"
+              align="right"
+              value={selectedChartLocId}
+              placeholder="Semua"
+              options={(data?.locations ?? []).map((loc) => ({ label: loc.name, value: loc.id as string | null }))}
+              onChange={setSelectedChartLocId}
+            />
+          }
+        >
+          <TonaseChart data={chartData} isLoading={isLoading} />
+        </ChartCard>
 
         {/* Location Grid */}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -397,59 +229,6 @@ export default function DynamicDashboard() {
         </div>
       </div>
     </>
-  );
-}
-
-// ── Custom Bar ─────────────────────────────────────────────────────────────────
-
-function CustomBar(props: any) {
-  const { x, y, width, height, payload } = props;
-  const isPeak = payload?.isPeak || payload?.label === "18:00";
-  return (
-    <g className="group cursor-pointer">
-      <rect x={x} y={y} width={width} height={height} fill="var(--chart-bar-bg)" rx={6} />
-      <rect
-          x={x}
-          y={y}
-          width={width}
-          height={height}
-          fill="#0095FF"
-          rx={6}
-          className={`transition-all duration-500 ease-in-out ${isPeak ? "[clip-path:inset(0%_0_0_0)]" : "[clip-path:inset(100%_0_0_0)]"} group-hover:[clip-path:inset(0%_0_0_0)]`}
-      />
-    </g>
-  );
-}
-
-// ── Summary Card ───────────────────────────────────────────────────────────────
-
-function SummaryCard({
-  label,
-  value,
-  tag,
-  isLoading,
-}: {
-  label: string;
-  value: string;
-  tag: string;
-  isLoading: boolean;
-}) {
-  return (
-    <div className="bg-white border border-gray-100 rounded-[32px] p-6 shadow-sm space-y-4 min-w-0">
-      <span className="px-3 py-1 bg-blue-50 text-[#0095FF] text-[10px] font-bold rounded-lg w-fit block">
-        {tag}
-      </span>
-      <div className="space-y-1 min-w-0">
-        {isLoading ? (
-          <div className="h-7 w-40 bg-gray-100 rounded-lg animate-pulse" />
-        ) : (
-          <h3 className="text-xl font-bold text-gray-900 truncate" title={value}>
-            {value}
-          </h3>
-        )}
-        <span className="text-sm font-medium text-gray-400">{label}</span>
-      </div>
-    </div>
   );
 }
 

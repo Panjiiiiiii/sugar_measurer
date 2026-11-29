@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import * as XLSX from "xlsx";
 import axios from "@/lib/axios";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { AntrianTable } from "@/components/dashboard/AntrianTable";
@@ -12,6 +11,7 @@ import { DeleteModal, Toast } from "@/components/ui";
 import { Export, CloudSlash, ArrowClockwise, Trash } from "@phosphor-icons/react";
 import TimbanganFilterModal from "@/components/dashboard/TimbanganFilterModal";
 import { Card } from "@/components/ui/Card";
+import { exportTimbanganXlsx, timbanganFilterParams } from "@/lib/exports/timbangan";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -187,30 +187,6 @@ export default function TimbanganPage() {
     return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
   }
 
-  function formatKw(value: number) {
-    return `${new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((value || 0) / 100)} kw`;
-  }
-
-  function formatExportDateLabel(value: string) {
-    if (!value) return "ALL";
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return value;
-    return new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric" }).format(parsed);
-  }
-
-  function getExportRangeLabel() {
-    const startDate = searchParams.get("start_date") || "";
-    const endDate = searchParams.get("end_date") || "";
-    if (startDate && endDate) {
-      return startDate === endDate ? formatExportDateLabel(startDate) : `${formatExportDateLabel(startDate)} s.d ${formatExportDateLabel(endDate)}`;
-    }
-    const ownershipType = searchParams.get("ownership_type") || "";
-    const status = searchParams.get("status") || "";
-    const customer = searchParams.get("customer") || "";
-    if (ownershipType || status || customer) return [ownershipType, status, customer].filter(Boolean).join(" - ");
-    return "ALL";
-  }
-
   const handlePageChange = (page: number) => {
     const nextParams = new URLSearchParams(searchParams.toString());
     if (page > 1) nextParams.set("page", String(page));
@@ -252,24 +228,10 @@ export default function TimbanganPage() {
       const response = await axios.get<TimbanganHistoryResponse>("/api/history/transaction", {
         params: {
           page: 1, limit: riwayatPagination.total_data || 1000, location_id: resolvedLocationId,
-          ...(searchParams.get("start_date") ? { start_date: searchParams.get("start_date") } : {}),
-          ...(searchParams.get("end_date") ? { end_date: searchParams.get("end_date") } : {}),
-          ...(searchParams.get("ownership_type") ? { ownership_type: searchParams.get("ownership_type") } : {}),
-          ...(searchParams.get("status") ? { status: searchParams.get("status") } : {}),
-          ...(searchParams.get("customer") ? { customer: searchParams.get("customer") } : {}),
+          ...timbanganFilterParams(searchParams),
         },
       });
-      const rows = (response.data?.data?.history ?? []).map((item) => ({
-        Tanggal: item.tanggal_transaksi, Masuk: item.loading_in, Keluar: item.loading_out,
-        Nopol: item.no_pol_truck, Supir: item.nama_driver, Ownership: item.type_ownership ?? "",
-        Customer: item.nama_petani, Bruto: formatKw(item.bruto), Tarre: formatKw(item.tara),
-        Netto: formatKw(item.netto), Amount: formatCurrency(item.amount),
-        Payment: item.payment_method, Status: item.status,
-      }));
-      const workbook = XLSX.utils.book_new();
-      const worksheet = XLSX.utils.json_to_sheet(rows);
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Riwayat Timbangan");
-      XLSX.writeFile(workbook, `MUSLA_TRANS_UTAMA - TIMBANGAN - (${getExportRangeLabel()}).xlsx`);
+      exportTimbanganXlsx(response.data?.data?.history ?? [], searchParams);
     } catch (error) {
       console.error("Error exporting timbangan data:", error);
     }

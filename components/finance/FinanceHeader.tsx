@@ -6,7 +6,7 @@ import {
   CaretDown
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import LogoutModal from "../dashboard/LogoutModal";
 
@@ -17,8 +17,13 @@ export default function FinanceHeader() {
   const router = useRouter();
   const params = useParams();
 
+  const pathname = usePathname();
+
+  // Static areas (app/finance, app/admin) have no [role] param: use the first path segment.
   const roleRaw = params?.role as string;
-  const role = (!roleRaw || roleRaw === "undefined") ? "finance" : roleRaw;
+  const role = (!roleRaw || roleRaw === "undefined")
+    ? (pathname?.split("/")[1] || "finance")
+    : roleRaw;
 
   React.useEffect(() => {
     let cancelled = false;

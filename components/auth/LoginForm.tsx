@@ -48,7 +48,12 @@ export default function LoginForm({ initialRole }: LoginFormProps) {
       const role = data.data?.role;
       if (!role) throw new Error("Role tidak ditemukan");
 
-      if (role === "finance") {
+      // Password sementara dari admin: wajib ganti dulu (middleware juga memaksa ini)
+      if (data.data?.must_change_password) {
+        window.location.href = "/auth/change-password";
+      } else if (role === "admin") {
+        window.location.href = "/admin/dashboard";
+      } else if (role === "finance") {
         window.location.href = "/finance/dashboard";
       } else if (role === "manager") {
         window.location.href = "/manager/dashboard";
