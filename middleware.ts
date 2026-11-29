@@ -7,7 +7,10 @@ const PUBLIC_PATHS = [
   "/auth/reset-password",
   "/api/auth/login",
   "/api/auth/forgot-password",
-  "/api/auth/reset-password",
+  "/api/auth/reset-password", // also covers /api/auth/reset-password/validate
+  "/auth/register",
+  "/api/auth/register/",
+  "/api/auth/google/",
   "/api/location",
   "/api/history",
   "/403",
@@ -20,7 +23,16 @@ const ROLE_PREFIX_MAP: Record<string, string[]> = {
   master:   ["/master",   "/api/branch", "/api/owner", "/api/truck", "/api/location", "/api/user", "/api/history"],
   finance:  ["/finance",  "/api/finance", "/api/history", "/api/location", "/api/history/transfer"],
   manager:  ["/manager",  "/api/finance", "/api/history", "/api/location", "/api/history/transfer", "/api/user"],
+  admin:    ["/admin",    "/api/admin", "/api/finance", "/api/history", "/api/location", "/api/user", "/api/owner", "/api/truck"],
 };
+
+// While the session carries mcp (must change password), only these paths work.
+const MUST_CHANGE_PASSWORD_ALLOWED = [
+  "/auth/change-password",
+  "/api/auth/change-password",
+  "/api/auth/me",
+  "/api/auth/logout",
+];
 
 // Path yang boleh diakses semua role yang sudah login
 const SHARED_API = [
@@ -33,6 +45,8 @@ const SHARED_API = [
   "/api/auth/profile",
   "/api/notification/",
   "/api/notification",
+  "/auth/change-password",
+  "/api/auth/change-password",
 ];
 
 export async function middleware(request: NextRequest) {
@@ -67,7 +81,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Verify JWT
-  let payload: { sub: string; role: string; location_id: string; email: string };
+  let payload: { sub: string; role: string; location_id: string; email: string; mcp?: boolean };
   try {
     const secret = new TextEncoder().encode(process.env.JWT_SECRET!);
     const { payload: decoded } = await jwtVerify(token, secret);
@@ -96,6 +110,17 @@ export async function middleware(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
 
+  // Temporary password issued by an admin: force a password change first.
+  if (payload.mcp === true && !MUST_CHANGE_PASSWORD_ALLOWED.some((p) => pathname.startsWith(p))) {
+    if (pathname.startsWith("/api/")) {
+      return Response.json(
+        { message: "Password harus diganti terlebih dahulu", must_change_password: true },
+        { status: 403 }
+      );
+    }
+    return NextResponse.redirect(new URL("/auth/change-password", request.url));
+  }
+
   // ── Role-based access control ───────────────────────────────────────────────
 
   // Root redirect: "/" → ke dashboard role masing-masing
@@ -123,6 +148,7 @@ export async function middleware(request: NextRequest) {
 function roleDashboard(role: string) {
   if (role === "finance") return "/finance/dashboard";
   if (role === "manager") return "/manager/dashboard";
+  if (role === "admin") return "/admin/dashboard";
   if (role === "master") return "/master";
   return "/operator";
 }

@@ -7,6 +7,8 @@ import {
   Scales, 
   Truck, 
   User,
+  Users,
+  SquaresFour,
   ArrowsLeftRight,
   Lightning,
   Sun,
@@ -24,10 +26,30 @@ export default function Sidebar() {
     setMounted(true);
   }, []);
   
+  // The admin area lives under static routes (app/admin/...), so there is no [role] param.
+  const isAdmin = pathname.startsWith("/admin");
   const roleRaw = params.role as string;
-  const role = (!roleRaw || roleRaw === "undefined") ? "branch" : roleRaw;
+  const role = isAdmin ? "admin" : (!roleRaw || roleRaw === "undefined") ? "branch" : roleRaw;
 
-  const menuItems = [
+  // Pending registrations badge on "Kelola User" (refreshes on navigation)
+  const [pendingCount, setPendingCount] = React.useState(0);
+  React.useEffect(() => {
+    if (!isAdmin) return;
+    let cancelled = false;
+    fetch("/api/admin/users?status=pending&limit=1", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => { if (!cancelled && json) setPendingCount(Number(json.pending_count ?? 0)); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isAdmin, pathname]);
+
+  const adminMenuItems = [
+    { name: "Dashboard", icon: SquaresFour, href: "/admin/dashboard", badge: 0 },
+    { name: "Data Transaksi", icon: ArrowsLeftRight, href: "/admin/transaksi", badge: 0 },
+    { name: "Kelola User", icon: Users, href: "/admin/user", badge: pendingCount },
+  ];
+
+  const branchMenuItems = [
     {
       name: "Timbangan",
       icon: Scales,
@@ -49,6 +71,9 @@ export default function Sidebar() {
       href: `/${role}/transaksi`,
     },
   ];
+
+  const menuItems: { name: string; icon: typeof Scales; href: string; badge?: number }[] =
+    isAdmin ? adminMenuItems : branchMenuItems;
 
   return (
     <div className="sidebar-container w-64 h-full bg-white border-r border-gray-100 flex flex-col fixed left-0 top-0 transition-all z-50">
@@ -93,6 +118,11 @@ export default function Sidebar() {
                   <span className={`text-sm font-bold ${isActive ? "text-[#2563EB]" : "text-[#64748B]"}`}>
                     {item.name}
                   </span>
+                  {item.badge ? (
+                    <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-[#FFF4E6] text-[#F97316] text-[10px] font-bold inline-flex items-center justify-center">
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             );

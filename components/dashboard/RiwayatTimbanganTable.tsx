@@ -20,14 +20,19 @@ interface RiwayatData {
   total_price: number;
   payment_method: string;
   status: "paid" | "unpaid";
+  location?: string;
 }
 
 interface RiwayatTimbanganTableProps {
   data: RiwayatData[];
   isLoading?: boolean;
-  onEdit: (id: string) => void;
-  onDelete: (id: string) => void;
-  onStatusChange: (id: string, status: string) => void;
+  onEdit?: (id: string) => void;
+  onDelete?: (id: string) => void;
+  onStatusChange?: (id: string, status: string) => void;
+  /** Admin read-only view: status as a badge, no Action column. */
+  readOnly?: boolean;
+  /** Add a Lokasi column (admin "Semua Lokasi"). */
+  showLocation?: boolean;
   pagination?: {
     per_page: number;
     number_page: number;
@@ -37,7 +42,8 @@ interface RiwayatTimbanganTableProps {
   onPageChange?: (page: number) => void;
 }
 
-export function RiwayatTimbanganTable({ data, isLoading, onEdit, onDelete, onStatusChange, pagination, onPageChange }: RiwayatTimbanganTableProps) {
+export function RiwayatTimbanganTable({ data, isLoading, onEdit, onDelete, onStatusChange, pagination, onPageChange, readOnly = false, showLocation = false }: RiwayatTimbanganTableProps) {
+  const colCount = 13 + (readOnly ? 0 : 1) + (showLocation ? 1 : 0);
   const currentPage = pagination?.number_page ?? 1;
   const totalPages = pagination?.total_page ?? 1;
   const totalData = pagination?.total_data ?? data.length;
@@ -70,6 +76,7 @@ export function RiwayatTimbanganTable({ data, isLoading, onEdit, onDelete, onSta
             <thead>
               <tr className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider border-b border-gray-50">
                 <th className="px-8 py-4">Tanggal</th>
+                {showLocation && <th className="px-4 py-4">Lokasi</th>}
                 <th className="px-4 py-4">Masuk</th>
                 <th className="px-4 py-4">Keluar</th>
                 <th className="px-4 py-4">Nopol</th>
@@ -82,24 +89,25 @@ export function RiwayatTimbanganTable({ data, isLoading, onEdit, onDelete, onSta
                 <th className="px-4 py-4">Amount</th>
                 <th className="px-4 py-4">Payment</th>
                 <th className="px-4 py-4">Status</th>
-                <th className="px-8 py-4 text-center">Action</th>
+                {!readOnly && <th className="px-8 py-4 text-center">Action</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {isLoading ? (
                 Array(5).fill(0).map((_, i) => (
                   <tr key={i} className="animate-pulse h-15">
-                    <td colSpan={14} className="px-8 py-4"><div className="h-4 bg-gray-100 rounded-lg w-full"></div></td>
+                    <td colSpan={colCount} className="px-8 py-4"><div className="h-4 bg-gray-100 rounded-lg w-full"></div></td>
                   </tr>
                 ))
               ) : data.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="px-8 py-10 text-center text-gray-400 text-sm">Tidak ada riwayat</td>
+                  <td colSpan={colCount} className="px-8 py-10 text-center text-gray-400 text-sm">Tidak ada riwayat</td>
                 </tr>
               ) : (
                 data.map((item) => (
                   <tr key={item.id} className="group hover:bg-gray-50/50 transition-colors h-15">
                     <td className="px-8 py-4 text-xs font-medium text-gray-600">{item.transaction_date}</td>
+                    {showLocation && <td className="px-4 py-4 text-xs font-medium text-gray-600">{item.location ?? ""}</td>}
                     <td className="px-4 py-4 text-xs font-medium text-gray-600">{item.loading_in}</td>
                     <td className="px-4 py-4 text-xs font-medium text-gray-600">{item.loading_out}</td>
                     <td className="px-4 py-4 text-xs font-bold text-gray-900">{item.license_plate}</td>
@@ -112,18 +120,27 @@ export function RiwayatTimbanganTable({ data, isLoading, onEdit, onDelete, onSta
                     <td className="px-4 py-4 text-xs font-bold text-gray-900">{formatRupiah(item.total_price)}</td>
                     <td className="px-4 py-4 text-xs font-medium text-gray-600 capitalize">{item.payment_method}</td>
                     <td className="px-4 py-4">
+                      {readOnly ? (
+                        <span className={`text-[10px] font-bold px-3 py-1 rounded-full ${
+                          item.status === "paid" ? "bg-green-50 text-green-600" : "bg-orange-50 text-orange-600"
+                        }`}>
+                          {item.status === "paid" ? "PAID" : "UNPAID"}
+                        </span>
+                      ) : (
                       <select 
                         className={`text-[10px] font-bold px-3 py-1 rounded-full border-0 cursor-pointer appearance-none transition-all ${
                           item.status === "paid" ? "bg-green-50 text-green-600" : "bg-orange-50 text-orange-600"
                         }`}
                         value={item.status}
                         disabled={item.status === "paid"}
-                        onChange={(e) => onStatusChange(item.id, e.target.value)}
+                        onChange={(e) => onStatusChange?.(item.id, e.target.value)}
                       >
                         <option value="paid">PAID</option>
                         <option value="unpaid">UNPAID</option>
                       </select>
+                      )}
                     </td>
+                    {!readOnly && (
                     <td className="px-8 py-4 text-center">
                       <ActionMenu 
                         trigger={
@@ -132,11 +149,12 @@ export function RiwayatTimbanganTable({ data, isLoading, onEdit, onDelete, onSta
                           </button>
                         }
                         items={[
-                          { label: "Detail", onClick: () => onEdit(item.id) },
-                          { label: "Hapus", onClick: () => onDelete(item.id), variant: "danger" }
+                          { label: "Detail", onClick: () => onEdit?.(item.id) },
+                          { label: "Hapus", onClick: () => onDelete?.(item.id), variant: "danger" }
                         ]}
                       />
                     </td>
+                    )}
                   </tr>
                 ))
               )}

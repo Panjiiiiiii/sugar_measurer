@@ -282,7 +282,10 @@ export async function GET(request: Request) {
 						where: { id: locationId },
 						select: { account_balance: true },
 				  })
-				: Promise.resolve(null),
+				// Tanpa location_id (admin "Semua Lokasi"): total saldo semua lokasi
+				: prisma.location
+						.aggregate({ _sum: { account_balance: true } })
+						.then((r) => ({ account_balance: r._sum.account_balance ?? 0 })),
 		]);
 
 		const transactionIn = Number(transactionInAggregate._sum.transfer_amount ?? 0);

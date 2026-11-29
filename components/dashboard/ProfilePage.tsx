@@ -92,7 +92,7 @@ export default function ProfilePage({ initialRole, forcedRole }: ProfilePageProp
   }, [forcedRole]);
 
   const breadcrumbItems = useMemo(() => {
-    if (resolvedRole === "finance" || resolvedRole === "manager") {
+    if (resolvedRole === "finance" || resolvedRole === "manager" || resolvedRole === "admin") {
       return [
         { label: "Dashboard", href: `/${resolvedRole}/dashboard` },
         { label: "Profile" },
@@ -139,7 +139,7 @@ export default function ProfilePage({ initialRole, forcedRole }: ProfilePageProp
       setFormData((prev) => ({ ...prev, password: "" }));
 
       setTimeout(() => {
-        if (resolvedRole === "finance" || resolvedRole === "manager") {
+        if (resolvedRole === "finance" || resolvedRole === "manager" || resolvedRole === "admin") {
           router.push(`/${resolvedRole}/dashboard?success=true`);
           return;
         }

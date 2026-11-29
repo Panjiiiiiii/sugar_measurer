@@ -7,7 +7,6 @@ import {
   useRouter,
   useSearchParams,
 } from "next/navigation";
-import * as XLSX from "xlsx";
 import axios from "@/lib/axios";
 import {
   CaretDown,
@@ -30,16 +29,13 @@ import { DateFilterModal } from "@/components/dashboard/DateFilterModal";
 import { BuktiTransaksiModal } from "@/components/dashboard/BuktiTransaksiModal";
 import { BuktiTransferReceiptModal } from "@/components/dashboard/BuktiTransferReceiptModal";
 import { FinanceTopUpModal } from "@/components/finance/FinanceTopUpModal";
-
-interface TransferHistoryItem {
-  tanggal: string;
-  waktu: string;
-  bukti_tf: string | null;
-  jumlah_nominal: number;
-  location: string | null;
-  transfer_status: "in" | "out";
-  transaction_id: string | null;
-}
+import {
+  exportTransferXlsx,
+  normalizeTransferRange as normalizeRangeValue,
+  transferRangeLabel as getRangeLabel,
+  transferRangeRequestValue as buildRangeRequestValue,
+  type TransferHistoryItem,
+} from "@/lib/exports/transfer";
 
 interface ApiPaginationMeta {
   number_page: number;
@@ -192,32 +188,6 @@ function formatDisplayDate(value: string) {
     month: "long",
     year: "numeric",
   }).format(date);
-}
-
-function normalizeRangeValue(value: string) {
-  const normalized = value.toLowerCase();
-
-  if (normalized === "all") return "all";
-  if (["daily", "harian", "day"].includes(normalized)) return "daily";
-  if (["weekly", "mingguan", "week"].includes(normalized)) return "weekly";
-  if (["monthly", "bulanan", "month"].includes(normalized)) return "monthly";
-
-  return "monthly";
-}
-
-function buildRangeRequestValue(value: string) {
-  if (!value || value === "all") {
-    return undefined;
-  }
-
-  return value;
-}
-
-function getRangeLabel(range: string) {
-  if (range === "daily") return "Hari ini";
-  if (range === "weekly") return "Mingguan";
-  if (range === "monthly") return "Bulanan";
-  return "Semua";
 }
 
 function buildReceiptImageSrc(value: string | null, role: string) {
@@ -574,37 +544,12 @@ export default function DynamicTransaksiLocationPage() {
       );
 
       const payload = response.data?.data;
-      const transferHistory = payload?.transfer_history ?? [];
-
-      const rows = transferHistory.map((item) => ({
-        Tanggal: item.tanggal,
-        Waktu: item.waktu,
-        "Jumlah Nominal": new Intl.NumberFormat("id-ID", {
-          style: "currency",
-          currency: "IDR",
-          maximumFractionDigits: 0,
-        }).format(Number(item.jumlah_nominal ?? 0)),
-        Lokasi: item.location || locationName || locationId,
-        Status: item.transfer_status === "in" ? "Masuk" : "Keluar",
-        "Transaction ID": item.transaction_id || "",
-      }));
-
-      const workbook = XLSX.utils.book_new();
-      const worksheet = XLSX.utils.json_to_sheet(rows);
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Riwayat Transfer");
-
-      const fileScope = locationName || locationId || "ALL";
-      const rangeLabel =
-        currentStartDate && currentEndDate
-          ? currentStartDate === currentEndDate
-            ? currentStartDate
-            : `${currentStartDate} sd ${currentEndDate}`
-          : getRangeLabel(currentRange);
-
-      XLSX.writeFile(
-        workbook,
-        `MUSLA_TRANS_UTAMA - TRANSFER - ${fileScope} - ${rangeLabel}.xlsx`,
-      );
+      exportTransferXlsx(payload?.transfer_history ?? [], {
+        scope: locationName || locationId || "ALL",
+        range: currentRange,
+        startDate: currentStartDate,
+        endDate: currentEndDate,
+      });
     } catch (error) {
       console.error("Error exporting transfer data:", error);
     }
