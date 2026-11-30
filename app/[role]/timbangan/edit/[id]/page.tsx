@@ -23,6 +23,8 @@ interface TransactionDetailResponse {
     id: string;
     loading_in: string;
     loading_out: string | null;
+    loading_in_date?: string;
+    loading_out_date?: string | null;
     bruto: number;
     tare: number;
     netto: number;
@@ -69,6 +71,9 @@ export default function EditTimbanganPage() {
     harga: "",
     paymentMethod: "cash",
     netto: "",
+    nettoKg: "",
+    tglMasuk: "",
+    tglKeluar: "",
     outputHarga: "",
     isHargaSpesial: false,
   });
@@ -96,6 +101,9 @@ export default function EditTimbanganPage() {
           harga: String(transaction.current_price ?? ""),
           paymentMethod: (transaction.payment_method || "cash").toLowerCase(),
           netto: ((transaction.netto || 0) / 100).toFixed(2),
+          nettoKg: String(transaction.netto ?? 0),
+          tglMasuk: transaction.loading_in_date ?? "",
+          tglKeluar: transaction.loading_out_date ?? "",
           outputHarga: formatRupiah(transaction.total_price || 0),
           isHargaSpesial: transaction.ownership_type === "special",
         });
@@ -293,6 +301,10 @@ export default function EditTimbanganPage() {
           bruto: formData.bruto,
           tara: formData.tara,
           netto: formData.netto,
+          nettoKg: formData.nettoKg,
+          // Reprint: the transaction's own dates, not today's
+          tglMasuk: formData.tglMasuk || undefined,
+          tglKeluar: formData.tglKeluar || undefined,
           hargaPerKw,
           total: formData.outputHarga,
           operator: "SYSTEM",

@@ -18,7 +18,7 @@ const PUBLIC_PATHS = [
 ];
 
 const ROLE_PREFIX_MAP: Record<string, string[]> = {
-  operator: ["/operator", "/api/branch"],
+  operator: ["/operator", "/api/branch", "/api/print"], // /api/print: keep in sync with PRINT_ROLES (lib/auth/role.ts)
   master:   ["/master",   "/api/branch", "/api/owner", "/api/truck", "/api/location", "/api/user", "/api/history"],
   finance:  ["/finance",  "/api/finance", "/api/history", "/api/location", "/api/history/transfer"],
   manager:  ["/manager",  "/api/finance", "/api/history", "/api/location", "/api/history/transfer", "/api/user"],

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { formatDateWib } from "@/lib/receipt";
 
 export async function GET(
   request: Request,
@@ -69,6 +70,9 @@ export async function GET(
       price: transaction.current_price,
       loading_in: formatTime(transaction.loading_in as Date | null),
       loading_out: formatTime(transaction.loading_out as Date | null),
+      // DD-MM-YYYY (WIB), so reprinted receipts show the transaction's own dates
+      loading_in_date: transaction.loading_in ? formatDateWib(new Date(transaction.loading_in)) : null,
+      loading_out_date: transaction.loading_out ? formatDateWib(new Date(transaction.loading_out)) : null,
       truck_id: transaction.truck_id,
       truck: transaction.truck.name,
       driver: transaction.driver_name,

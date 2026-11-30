@@ -1,39 +1,104 @@
 import fs from "fs";
-import { PAPER_HEIGHT_MM, sanitizeForPrinter } from "@/lib/receipt";
+import {
+  BOLD_LINE_PREFIXES,
+  FORM_LENGTH_IN,
+  isValidFormLength,
+  linesPerForm,
+  sanitizeForPrinter,
+} from "@/lib/receipt";
 
 const ESC = 0x1b;
+const FF = 0x0c;
+
+const CMD = {
+  init: [ESC, 0x40], // ESC @
+  draft: [ESC, 0x78, 0x00], // ESC x 0: draft quality (fastest, full-strength dots)
+  pica10cpi: [ESC, 0x50], // ESC P: 10 cpi
+  charTable: [ESC, 0x74, 0x00], // ESC t 0 (unchanged; only ASCII is sent)
+  doubleStrikeOn: [ESC, 0x47], // ESC G: each line printed twice, darker on carbon copies
+  doubleStrikeOff: [ESC, 0x48], // ESC H
+  boldOn: [ESC, 0x45], // ESC E
+  boldOff: [ESC, 0x46], // ESC F
+} as const;
 
 /**
- * ESC C NUL n: page length in whole inches (Epson ESC/P, 9-pin and 24-pin).
- * The form feed at the end of a receipt advances by this length, so it must
- * match the continuous form (11 in for 9.5 x 11). A 9.5 x 5.5 form is not a
- * whole number of inches: that needs ESC C n in lines (n = 33) instead.
- *
- * Replaces the previous ESC ( C (ESC/P2 framing was missing nH, so ESC/P2
- * printers swallowed the receipt) and the ESC/POS GS ( W / GS V commands,
- * which ESC/P printers print as stray characters.
+ * Form length for this server: PRINT_FORM_LENGTH_IN (e.g. "5.5") when it is a
+ * valid length, otherwise FORM_LENGTH_IN from lib/receipt.ts.
  */
-function buildPageLengthCommand(): Buffer {
-  const inches = Math.min(22, Math.max(1, Math.round(PAPER_HEIGHT_MM / 25.4)));
-  return Buffer.from([ESC, 0x43, 0x00, inches]);
+export function resolveFormLengthIn(): number {
+  const raw = process.env.PRINT_FORM_LENGTH_IN?.trim();
+  if (raw) {
+    const value = Number(raw);
+    if (isValidFormLength(value)) return value;
+    console.warn(`PRINT_FORM_LENGTH_IN=${raw} is not a valid form length; using ${FORM_LENGTH_IN} in`);
+  }
+  return FORM_LENGTH_IN;
 }
 
-export function buildEscPosPayload(text: string): Buffer {
-  const sanitized = sanitizeForPrinter(text);
-  const init = Buffer.from([ESC, 0x40]);
-  const pageLength = buildPageLengthCommand();
-  const charset = Buffer.from([ESC, 0x74, 0x00]);
-  const content = Buffer.from(sanitized.replace(/\n/g, "\r\n"), "latin1");
-  const formFeed = Buffer.from([0x0c]);
-
-  return Buffer.concat([init, pageLength, charset, content, formFeed]);
+/**
+ * Page length = one continuous form, so the form feed at the end of a receipt
+ * stops at the top of the next form.
+ * Whole inches: ESC C NUL n (inches). Otherwise ESC C n (lines at 1/6 in),
+ * e.g. 5.5 in = 33 lines.
+ */
+export function pageLengthCommand(formLengthIn: number): Buffer {
+  if (!isValidFormLength(formLengthIn)) {
+    throw new Error(`Invalid form length ${formLengthIn} in`);
+  }
+  if (Number.isInteger(formLengthIn)) {
+    return Buffer.from([ESC, 0x43, 0x00, formLengthIn]);
+  }
+  return Buffer.from([ESC, 0x43, linesPerForm(formLengthIn)]);
 }
 
-function resolvePrinterPath(): string {
-  const configured = process.env.PRINTER_PORT?.trim();
-  if (!configured) return "\\\\.\\LPT1";
-  if (configured.startsWith("\\\\.\\")) return configured;
-  return `\\\\.\\${configured}`;
+export interface PayloadOptions {
+  /** Defaults to resolveFormLengthIn(). */
+  formLengthIn?: number;
+}
+
+/**
+ * Raw Epson ESC/P (9-pin) job for one receipt:
+ * init, page length, draft, 10 cpi, char table, double-strike on;
+ * NETTO and NILAI lines in bold; double-strike and bold off; form feed.
+ */
+export function buildEscPosPayload(text: string, options: PayloadOptions = {}): Buffer {
+  const formLengthIn = options.formLengthIn ?? resolveFormLengthIn();
+  const lines = sanitizeForPrinter(text).replace(/\r\n?/g, "\n").split("\n");
+
+  const body: Buffer[] = [];
+  lines.forEach((line, index) => {
+    const bold = BOLD_LINE_PREFIXES.some((prefix) => line.startsWith(prefix));
+    if (bold) body.push(Buffer.from(CMD.boldOn));
+    body.push(Buffer.from(line, "latin1"));
+    if (bold) body.push(Buffer.from(CMD.boldOff));
+    if (index < lines.length - 1) body.push(Buffer.from("\r\n", "latin1"));
+  });
+
+  return Buffer.concat([
+    Buffer.from(CMD.init),
+    pageLengthCommand(formLengthIn),
+    Buffer.from(CMD.draft),
+    Buffer.from(CMD.pica10cpi),
+    Buffer.from(CMD.charTable),
+    Buffer.from(CMD.doubleStrikeOn),
+    ...body,
+    Buffer.from(CMD.boldOff),
+    Buffer.from(CMD.doubleStrikeOff),
+    Buffer.from([FF]),
+  ]);
+}
+
+/**
+ * PRINTER_PORT → path for fs.writeFile.
+ * - unset: \\.\LPT1
+ * - starts with "\\" (device path \\.\LPT2 or printer share \\localhost\EpsonLX): used as is
+ * - anything else (LPT2, COM1): prefixed with \\.\
+ */
+export function resolvePrinterPath(configured: string | undefined = process.env.PRINTER_PORT): string {
+  const value = configured?.trim();
+  if (!value) return "\\\\.\\LPT1";
+  if (value.startsWith("\\\\")) return value;
+  return `\\\\.\\${value}`;
 }
 
 export async function sendToDotMatrixPrinter(payload: Buffer): Promise<void> {

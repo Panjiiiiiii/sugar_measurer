@@ -4,8 +4,14 @@ import {
   type ReceiptData,
 } from "@/lib/receipt";
 import { buildEscPosPayload, sendToDotMatrixPrinter } from "@/lib/dotMatrixPrinter";
+import { PRINT_ROLES, requireRole } from "@/lib/auth/role";
 
 export async function POST(request: Request) {
+  // Route-level check in addition to middleware (verifies the JWT cookie and
+  // re-reads the user's role and status from the database).
+  const guard = await requireRole(PRINT_ROLES);
+  if (!guard.ok) return guard.response;
+
   try {
     const body = await request.json();
     const text =
