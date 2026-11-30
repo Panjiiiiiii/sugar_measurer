@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Standalone Node tool with its own package.json / tsconfig (not part of the Next build).
+    "tools/scale-bridge/**",
   ]),
 ]);
 
