@@ -41,9 +41,7 @@ export async function logSugarPriceChange(
  * middleware.ts does it (jose + JWT_SECRET, user id in `sub`).
  *
  * This verifies the cookie itself on purpose and does not trust the
- * x-user-id header. Middleware skips /api/location (it is in PUBLIC_PATHS),
- * so on those routes that header is never set by us and a client could
- * send its own.
+ * x-user-id header, so callers do not depend on middleware having run.
  *
  * Returns null when there is no token or it is invalid/expired.
  */
