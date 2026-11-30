@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { buildEscPosPayload } from "@/lib/dotMatrixPrinter";
-import { formatReceipt, PAPER_HEIGHT_MM, PAPER_WIDTH_MM, sanitizeForPrinter, toReceiptFormatData } from "@/lib/receipt";
+import { formatReceipt, PAPER_WIDTH_MM, sanitizeForPrinter, toReceiptFormatData } from "@/lib/receipt";
 import { MOCK_CASES, multiPageText } from "@/lib/printTest/mockCases";
 import { annotatedDump, pagesAsText, simulateEscP, type SimResult } from "@/lib/printTest/escpSimulator";
 import { buildCalibration } from "@/lib/printTest/calibration";
@@ -25,6 +25,7 @@ const PRINTABLE_WIDTH_IN = 8;
 /** Byte stream exactly as lib/dotMatrixPrinter.ts built it on origin/main before the fix (for comparison). */
 function legacyPayload(text: string): Buffer {
   const ESC = 0x1b, GS = 0x1d, UNIT_MM = 0.125;
+  const PAPER_HEIGHT_MM = 280; // the old config value
   const pl = Math.round(PAPER_HEIGHT_MM / UNIT_MM);
   const pw = Math.round(PAPER_WIDTH_MM / UNIT_MM);
   return Buffer.concat([
@@ -46,7 +47,7 @@ interface Paper {
 }
 
 const PAPERS: Paper[] = [
-  { id: "config-241x280mm", label: `config ${PAPER_WIDTH_MM} x ${PAPER_HEIGHT_MM} mm`, widthIn: PAPER_WIDTH_MM / 25.4, heightIn: PAPER_HEIGHT_MM / 25.4 },
+  { id: "config-241x280mm", label: `old config ${PAPER_WIDTH_MM} x 280 mm`, widthIn: PAPER_WIDTH_MM / 25.4, heightIn: 280 / 25.4 },
   { id: "9.5x11in", label: "9.5 x 11 in continuous form", widthIn: 9.5, heightIn: 11 },
   { id: "9.5x5.5in", label: "9.5 x 5.5 in continuous form (half page)", widthIn: 9.5, heightIn: 5.5 },
 ];
@@ -81,7 +82,10 @@ function toHtml(title: string, sim: SimResult, paper: Paper): { html: string; ch
       const spans = line.segments.map((s) => {
         const charIn = 1 / s.cpi;
         const fontPt = (charIn / 0.6) * 72; // Courier advance = 0.6 em
-        const style = `left:${xIn}in;font-size:${fontPt}pt;letter-spacing:0;${s.bold || s.doubleStrike ? "font-weight:700;" : ""}`;
+        // Preview only: double-strike = heavier strokes; bold = heavier still (extra offset stroke).
+        const weight = s.bold || s.doubleStrike ? "font-weight:700;" : "";
+        const boldShadow = s.bold ? "text-shadow:0.9px 0 0 #111,0 0.4px 0 #111;" : "";
+        const style = `left:${xIn}in;font-size:${fontPt}pt;letter-spacing:0;${weight}${boldShadow}`;
         xIn += s.text.length * charIn;
         const text = esc(s.text).replace(/�/g, '<b class="bad">█</b>');
         return `<span style="${style}">${text}</span>`;
@@ -154,9 +158,14 @@ async function main() {
 
   const jobs: Job[] = [];
   for (const c of MOCK_CASES) {
-    jobs.push({ id: c.id, title: c.title, bytes: buildEscPosPayload(formatReceipt(toReceiptFormatData(c.data))), papers: PAPERS });
+    const text = formatReceipt(toReceiptFormatData(c.data));
+    // One stream per form length: the page length command differs (ESC C NUL 11 vs ESC C 33).
+    jobs.push({ id: `${c.id}.11in`, title: `${c.title} (form 11 in)`, bytes: buildEscPosPayload(text, { formLengthIn: 11 }), papers: [PAPERS[1]] });
+    jobs.push({ id: `${c.id}.5.5in`, title: `${c.title} (form 5.5 in)`, bytes: buildEscPosPayload(text, { formLengthIn: 5.5 }), papers: [PAPERS[2]] });
   }
-  jobs.push({ id: "multi-page-80-lines", title: "80-line text via API text field", bytes: buildEscPosPayload(multiPageText(80)), papers: PAPERS.slice(0, 2) });
+  // Mismatch demo: an 11 in page length on 5.5 in forms feeds a blank form per receipt.
+  jobs.push({ id: "normal.MISMATCH-11in-stream-on-5.5in-form", title: "Normal: 11 in stream on 5.5 in form", bytes: buildEscPosPayload(formatReceipt(toReceiptFormatData(MOCK_CASES[0].data)), { formLengthIn: 11 }), papers: [PAPERS[2]] });
+  jobs.push({ id: "multi-page-80-lines", title: "80-line text via API text field", bytes: buildEscPosPayload(multiPageText(80), { formLengthIn: 11 }), papers: [PAPERS[1]] });
   jobs.push({ id: "normal.BEFORE-FIX", title: "Normal (byte stream before the fix)", bytes: legacyPayload(formatReceipt(toReceiptFormatData(MOCK_CASES[0].data))), papers: PAPERS.slice(0, 2) });
   jobs.push({ id: "calibration-11in", title: "Calibration 11 in (66 lines)", bytes: buildCalibration({ linesPerPage: 66, sample: MOCK_CASES[0].data }), papers: [PAPERS[1]] });
   jobs.push({ id: "calibration-5.5in", title: "Calibration 5.5 in (33 lines)", bytes: buildCalibration({ linesPerPage: 33, sample: MOCK_CASES[0].data }), papers: [PAPERS[2]] });

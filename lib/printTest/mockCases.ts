@@ -8,6 +8,7 @@
  * the operator's browser produces.
  */
 import type { ReceiptData } from "@/lib/receipt";
+import { SCALE_FALLBACK_WEIGHT } from "@/lib/scale";
 
 export interface TimbanganFormInput {
   customer: string;
@@ -18,6 +19,11 @@ export interface TimbanganFormInput {
   tara: string;
   harga: string;
   operator: string;
+  /** The last scale read for that field returned the fallback (scale offline). */
+  brutoScaleFallback?: boolean;
+  taraScaleFallback?: boolean;
+  tglMasuk?: string;
+  tglKeluar?: string;
 }
 
 /** Copy of the receiptData computation in app/[role]/timbangan/add/page.tsx. */
@@ -44,6 +50,11 @@ export function fromTimbanganForm(form: TimbanganFormInput): ReceiptData {
     hargaPerKw: hargaVal.toLocaleString("id-ID"),
     total: totalHargaDisplay,
     operator: form.operator || "-",
+    tglMasuk: form.tglMasuk,
+    tglKeluar: form.tglKeluar,
+    nettoKg: String(Math.max(0, brutoVal - taraVal)),
+    brutoFallback: (form.brutoScaleFallback ?? false) && brutoVal === SCALE_FALLBACK_WEIGHT,
+    taraFallback: (form.taraScaleFallback ?? false) && taraVal === SCALE_FALLBACK_WEIGHT,
   };
 }
 
@@ -143,6 +154,8 @@ export const MOCK_CASES: MockCase[] = [
       tara: "5",
       harga: "1250",
       operator: "Andi",
+      brutoScaleFallback: true,
+      taraScaleFallback: true,
     }),
   },
   {

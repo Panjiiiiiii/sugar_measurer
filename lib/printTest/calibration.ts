@@ -3,7 +3,7 @@
  * Produces a raw ESC/P byte stream to send with `copy /b file.bin <port>`.
  * Pure ASCII, 10 cpi draft unless a sample line says otherwise.
  */
-import { formatReceipt, toReceiptFormatData, type ReceiptData } from "@/lib/receipt";
+import { BOLD_LINE_PREFIXES, formatReceipt, toReceiptFormatData, type ReceiptData } from "@/lib/receipt";
 
 const ESC = 0x1b;
 const CR_LF = "\r\n";
@@ -74,9 +74,15 @@ export function buildCalibration({ linesPerPage, sample }: CalibrationOptions): 
 
   const receipt = formatReceipt(toReceiptFormatData(sample)).split("\n");
   const fitsOnPage1 = lines.length + 1 + receipt.length + 1 <= linesPerPage;
+  // Same styling as lib/dotMatrixPrinter.ts: double-strike, NETTO/NILAI bold.
   const receiptBlock: Part[][] = [
-    ["SAMPLE RECEIPT (production formatReceipt, 40 col):"],
-    ...receipt.map((l) => [l] as Part[]),
+    ["SAMPLE RECEIPT (production formatReceipt, double-strike, bold NETTO/NILAI):"],
+    ...receipt.map((l): Part[] => {
+      const bold = BOLD_LINE_PREFIXES.some((p) => l.startsWith(p));
+      return bold
+        ? [[ESC, 0x47, ESC, 0x45], l, [ESC, 0x46, ESC, 0x48]]
+        : [[ESC, 0x47], l, [ESC, 0x48]];
+    }),
   ];
   if (fitsOnPage1) lines.push(...receiptBlock);
 

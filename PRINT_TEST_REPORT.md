@@ -3,6 +3,23 @@
 Branch `test/print-dotmatrix` (from `origin/main` 98efc44) · 2026-11-30
 Target: Epson LX-series 9-pin, ESC/P, 80 columns, continuous tractor form, 3-ply carbon/NCR, Windows PC with the Epson driver.
 
+> **Update 2 (approved fixes applied).** Sections 1–7 below are the original audit; where they say FAIL for the items listed here, those are now fixed and covered by normal passing tests (117 tests, 0 `it.fails`).
+>
+> | Item | Now |
+> |---|---|
+> | Access | `/api/print` allowed for **operator only** in `middleware.ts`, plus `requireRole(PRINT_ROLES)` in the route (re-reads role and status from the DB). manager/finance/admin → 403. Operator is the only role whose navigation reaches `ReceiptModal` (sidebar → Timbangan → add/antrian/edit). Other roles can open those pages only by typing the URL (the `[role]` route also matches `/admin/...`, `/finance/timbangan/edit/...`); printing from there now returns 403. To allow managers: add `"manager"` to `PRINT_ROLES` and `"/api/print"` to the manager entry in `ROLE_PREFIX_MAP`. |
+> | Byte stream | `ESC @`, page length, `ESC x 0` (draft), `ESC P` (10 cpi), `ESC t 0`, `ESC G` (double-strike, whole receipt), `ESC E`/`ESC F` around NETTO and NILAI, then `ESC F`, `ESC H`, `FF`. |
+> | Form length | `FORM_LENGTH_IN` in `lib/receipt.ts` (default 11; 5.5 supported); server override `PRINT_FORM_LENGTH_IN=5.5`. 11 in → `ESC C NUL 11`, 5.5 in → `ESC C 33`. On 5.5 in forms one receipt now uses exactly one form. |
+> | Dates | The receipt prints the transaction's own date. `GET /api/branch/transaction/[id]` and `GET /api/history/transaction/[id]` now also return `loading_in_date` / `loading_out_date` (DD-MM-YYYY, WIB; additive fields). add: today; antrian: entry date from the API, exit = today unless already saved; edit: both from the API. |
+> | Long text | Customer and plate wrap to a second line; anything still too long ends with `~`. Long operator names end with `~` inside the parentheses. |
+> | Numbers | Right-aligned to one column; id-ID format (`15.230`, `123.456,78`, `Rp 12.637.500`). |
+> | Weight unit | **One unit: kg** for BRUTO, TARA and NETTO, price `/kg`. Current logic (unchanged): the pages compute netto in kuintal = (bruto − tara) / 100 (shown on screen as "Output Netto(kw)"), the price is per kg, and nilai = netto kuintal × 100 × price = netto kg × price. The receipt now shows the same netto in kg (pages pass the exact kg value; the kuintal value × 100 is the fallback), so `NETTO × HARGA = NILAI` can be checked on paper. |
+> | Scale fallback | `kg*` after a weight whose last scale read fell back to 5 kg and still holds 5, plus the line `* Berat default: timbangan offline`. |
+> | Characters | `“ ” ‘ ’ – — …` and NBSP are converted to ASCII before printing (and in the on-screen preview). |
+> | Port | `PRINTER_PORT` starting with `\\` is used as is (`\\localhost\EpsonLX`, `\\.\LPT2`); unset = `\\.\LPT1`. |
+>
+> Still open: delivery from a cloud-hosted app (out of scope), edit page prints operator `SYSTEM`, and the questions in section 7.
+
 ## 1. How printing works today
 
 **Approach (c): raw ESC/P bytes, written by the Next.js server to a local port.** There is no browser printing (no `window.print`, `@media print`, `@page`, `react-to-print`), no PDF, and no QZ Tray / WebUSB / WebSerial.
