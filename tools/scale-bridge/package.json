@@ -1,0 +1,32 @@
+{
+  "name": "scale-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local bridge: reads the weighing vendor's localhost JSON API and re-exposes it to the web app with CORS.",
+  "type": "module",
+  "bin": {
+    "scale-bridge": "dist/scale-bridge.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "tsx src/cli.ts run",
+    "probe": "tsx src/cli.ts probe",
+    "check": "tsx src/cli.ts check",
+    "mock-vendor": "tsx scripts/mock-vendor.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "bundle": "node scripts/build.mjs --bundle-only",
+    "build:exe": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.65.1",
+    "postject": "1.0.0-alpha.6",
+    "tsx": "^4.22.4",
+    "typescript": "^5",
+    "vitest": "^3.2.7"
+  }
+}

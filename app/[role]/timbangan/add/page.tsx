@@ -12,7 +12,10 @@ import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { ReceiptModal } from "@/components/dashboard/ReceiptModal";
 import { Toast } from "@/components/ui/Toast";
 import { useTheme } from "@/components/ThemeProvider";
-import { fetchScaleWeight, SCALE_FALLBACK_WEIGHT } from "@/lib/scale";
+import { SCALE_FALLBACK_WEIGHT } from "@/lib/scale";
+import { fallbackToastMessage } from "@/lib/scaleFieldController";
+import { useScaleField } from "@/lib/useScaleField";
+import { ScaleStatus } from "@/components/timbangan/ScaleStatus";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -189,8 +192,19 @@ export default function InputTimbanganPage() {
   // Last scale read for each field fell back to SCALE_FALLBACK_WEIGHT (scale offline)
   const [brutoFallback, setBrutoFallback] = useState(false);
   const [taraFallback, setTaraFallback] = useState(false);
-  const [isFetchingBruto, setIsFetchingBruto] = useState(false);
-  const [isFetchingTara, setIsFetchingTara] = useState(false);
+  // Polls the scale bridge until the weight is stable; fills the field only with an accepted weight.
+  const brutoScale = useScaleField((r) => {
+    if (!r.keepValue) setFormData((cur) => ({ ...cur, bruto: String(r.weight) }));
+    setIsBrutoLocked(!r.isFallback);
+    setBrutoFallback(r.isFallback && !r.keepValue);
+    if (r.isFallback) showWarningToast(fallbackToastMessage("Berat", r));
+  });
+  const taraScale = useScaleField((r) => {
+    if (!r.keepValue) setFormData((cur) => ({ ...cur, tara: String(r.weight) }));
+    setIsTaraLocked(!r.isFallback);
+    setTaraFallback(r.isFallback && !r.keepValue);
+    if (r.isFallback) showWarningToast(fallbackToastMessage("Berat", r));
+  });
 
   const resolvedLocationId = authLocationId;
   const resolvedUserId = authUserId;
@@ -268,56 +282,28 @@ export default function InputTimbanganPage() {
   };
 
   // ── Tembak API timbangan otomatis begitu halaman selesai mount ───────────
+  const { start: startBrutoScale, cancel: cancelBrutoScale } = brutoScale;
   useEffect(() => {
     if (!isMounted) return;
-    let cancelled = false;
-    (async () => {
-      setIsFetchingBruto(true);
-      const { weight, isFallback } = await fetchScaleWeight();
-      if (cancelled) return;
-      setIsFetchingBruto(false);
-      setFormData((cur) => ({ ...cur, bruto: String(weight) }));
-      setIsBrutoLocked(!isFallback);
-      setBrutoFallback(isFallback);
-      if (isFallback) {
-        showWarningToast("Timbangan tidak terhubung. Berat diisi default 5 Kg, mohon periksa/ubah manual.");
-      }
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMounted]);
+    startBrutoScale();
+    return () => cancelBrutoScale();
+  }, [isMounted, startBrutoScale, cancelBrutoScale]);
 
-  const handleFetchBruto = async () => {
+  const handleFetchBruto = () => {
     // Jika sudah terkunci, tombol berfungsi sebagai unlock untuk ambil ulang / edit manual
     if (isBrutoLocked) {
       setIsBrutoLocked(false);
       return;
     }
-    setIsFetchingBruto(true);
-    const { weight, isFallback } = await fetchScaleWeight();
-    setIsFetchingBruto(false);
-    setFormData((cur) => ({ ...cur, bruto: String(weight) }));
-    setIsBrutoLocked(!isFallback);
-    setBrutoFallback(isFallback);
-    if (isFallback) {
-      showWarningToast("Timbangan tidak terhubung. Berat diisi default 5 Kg, mohon periksa/ubah manual.");
-    }
+    brutoScale.start();
   };
 
-  const handleFetchTara = async () => {
+  const handleFetchTara = () => {
     if (isTaraLocked) {
       setIsTaraLocked(false);
       return;
     }
-    setIsFetchingTara(true);
-    const { weight, isFallback } = await fetchScaleWeight();
-    setIsFetchingTara(false);
-    setFormData((cur) => ({ ...cur, tara: String(weight) }));
-    setIsTaraLocked(!isFallback);
-    setTaraFallback(isFallback);
-    if (isFallback) {
-      showWarningToast("Timbangan tidak terhubung. Berat diisi default 5 Kg, mohon periksa/ubah manual.");
-    }
+    taraScale.start();
   };
 
   const isFormValid = !!formData.nopol && !!formData.customer && !!formData.supir && !!formData.jamMasuk && !!formData.bruto && !!formData.paymentMethod && !!formData.truck_id && !!formData.owner_id;
@@ -449,7 +435,7 @@ export default function InputTimbanganPage() {
                       value={formData.bruto}
                       disabled={isBrutoLocked}
                       readOnly={isBrutoLocked}
-                      onChange={(e) => setFormData({ ...formData, bruto: e.target.value })}
+                      onChange={(e) => { brutoScale.markEdited(); setFormData({ ...formData, bruto: e.target.value }); }}
                       className={`flex-1 ${isBrutoLocked ? "bg-gray-50 text-gray-500 cursor-not-allowed" : ""}`}
                     />
                     <Button
@@ -457,11 +443,11 @@ export default function InputTimbanganPage() {
                       variant="white"
                       size="sm"
                       onClick={handleFetchBruto}
-                      disabled={isFetchingBruto}
+                      disabled={brutoScale.isWaiting}
                       title={isBrutoLocked ? "Buka kunci untuk ubah manual" : "Ambil berat dari timbangan"}
                       className="p-2 shrink-0"
                       icon={
-                        isFetchingBruto ? (
+                        brutoScale.isWaiting ? (
                           <ArrowClockwise size={18} className="animate-spin text-gray-500" />
                         ) : isBrutoLocked ? (
                           <LockSimple size={18} weight="bold" className="text-[#00A3FF]" />
@@ -473,6 +459,7 @@ export default function InputTimbanganPage() {
                       {null}
                     </Button>
                   </div>
+                  <ScaleStatus status={brutoScale.status} onRetry={brutoScale.start} />
                 </div>
 
                 {/* Tara — dengan tombol ambil dari timbangan */}
@@ -485,7 +472,7 @@ export default function InputTimbanganPage() {
                       value={formData.tara}
                       disabled={isTaraLocked}
                       readOnly={isTaraLocked}
-                      onChange={(e) => setFormData({ ...formData, tara: e.target.value })}
+                      onChange={(e) => { taraScale.markEdited(); setFormData({ ...formData, tara: e.target.value }); }}
                       className={`flex-1 ${isTaraLocked ? "bg-gray-50 text-gray-500 cursor-not-allowed" : ""}`}
                     />
                     <Button
@@ -493,11 +480,11 @@ export default function InputTimbanganPage() {
                       variant="white"
                       size="sm"
                       onClick={handleFetchTara}
-                      disabled={isFetchingTara}
+                      disabled={taraScale.isWaiting}
                       title={isTaraLocked ? "Buka kunci untuk ubah manual" : "Ambil berat dari timbangan"}
                       className="p-2 shrink-0"
                       icon={
-                        isFetchingTara ? (
+                        taraScale.isWaiting ? (
                           <ArrowClockwise size={18} className="animate-spin text-gray-500" />
                         ) : isTaraLocked ? (
                           <LockSimple size={18} weight="bold" className="text-[#00A3FF]" />
@@ -509,6 +496,7 @@ export default function InputTimbanganPage() {
                       {null}
                     </Button>
                   </div>
+                  <ScaleStatus status={taraScale.status} onRetry={taraScale.start} />
                 </div>
               </div>
 

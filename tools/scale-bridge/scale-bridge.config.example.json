@@ -1,0 +1,22 @@
+{
+  "bridgePort": 17801,
+  "vendorUrl": "http://localhost:5101/api/weight/last",
+  "vendorTimeoutMs": 3000,
+  "weightField": "data.weight",
+  "stableField": "data.stable",
+  "stableTrueValues": [true, 1, "1", "true", "stable", "STABLE"],
+  "stableFalseValues": [],
+  "requireStable": true,
+  "timestampField": "",
+  "maxAgeSeconds": 10,
+  "maxUnchangedSeconds": 0,
+  "rejectBelowKg": 0,
+  "inputUnit": "kg",
+  "multiplier": 1,
+  "decimals": 0,
+  "cacheMs": 400,
+  "allowedOrigins": ["https://<production-domain>", "https://<staging-domain>"],
+  "allowPreviewOrigins": false,
+  "token": "",
+  "rateLimitPerSecond": 20
+}
