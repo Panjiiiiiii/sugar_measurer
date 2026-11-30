@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/auth/register",
   "/api/auth/register/",
   "/api/auth/google/",
+  "/api/auth/locations", // { id, name } only, for the register form
   "/403",
   "/404",
   "/505",
