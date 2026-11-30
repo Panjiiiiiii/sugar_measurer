@@ -22,19 +22,18 @@ function ResetPasswordContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [tokenValid, setTokenValid] = useState<boolean | null>(null);
+  const [checkedValid, setCheckedValid] = useState<boolean | null>(null);
+  // No token in the URL: invalid without asking the server.
+  const tokenValid = token ? checkedValid : false;
 
   // Cek token lebih awal supaya tautan kedaluwarsa langsung ketahuan
   useEffect(() => {
-    if (!token) {
-      setTokenValid(false);
-      return;
-    }
+    if (!token) return;
     let cancelled = false;
     getJson<{ valid?: boolean }>(
       `/api/auth/reset-password/validate?token=${encodeURIComponent(token)}`
     ).then((res) => {
-      if (!cancelled) setTokenValid(res.data.valid === true);
+      if (!cancelled) setCheckedValid(res.data.valid === true);
     });
     return () => {
       cancelled = true;
