@@ -1,7 +1,29 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Eye, EyeSlash } from "@phosphor-icons/react";
+import GoogleButton from "@/components/auth/GoogleButton";
+import RegisterFlow from "@/components/auth/RegisterFlow";
+import {
+  GOOGLE_CLIENT_ID,
+  postJson,
+  roleHome,
+  type GoogleSignup,
+  type GoogleStartBody,
+} from "@/components/auth/authClient";
+
+type LoginBody = { data?: { role?: string; must_change_password?: boolean } | null };
+
+/** The login API answers in English for some errors; show Indonesian copy instead. */
+function loginErrorMessage(status: number, apiMessage: string | undefined): string {
+  if (status === 400) return "Email dan password wajib diisi";
+  if (status === 401) return "Email atau password salah";
+  // 403 carries "Akun menunggu persetujuan admin" / "Akun dinonaktifkan" from the API.
+  if (status === 403 && apiMessage) return apiMessage;
+  if (status === 0 && apiMessage) return apiMessage; // network error from postJson
+  return "Terjadi kesalahan saat masuk. Silakan coba lagi.";
+}
 
 interface LoginFormProps {
   initialRole?: string;
@@ -18,55 +40,73 @@ export default function LoginForm({ initialRole }: LoginFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  // Google account without a user yet: continue in the register flow's
+  // completion step. The signup token stays in component state only.
+  const [googleSignup, setGoogleSignup] = useState<GoogleSignup | null>(null);
+
+  const busy = loading || googleLoading;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username || !password) {
-      setError("Username dan password wajib diisi");
+      setError("Email dan password wajib diisi");
       return;
     }
 
     setLoading(true);
     setError(null);
 
-    try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // credentials: include agar cookie di-set oleh browser
-        credentials: "include",
-        body: JSON.stringify({ email: username, password }),
-      });
+    // credentials: include agar cookie di-set oleh browser (postJson sets it)
+    const res = await postJson<LoginBody>("/api/auth/login", { email: username, password });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Username atau password salah");
-      }
-
-      // Token ada di httpOnly cookie — tinggal redirect berdasarkan role dari response body
-      const role = data.data?.role;
-      if (!role) throw new Error("Role tidak ditemukan");
-
-      // Password sementara dari admin: wajib ganti dulu (middleware juga memaksa ini)
-      if (data.data?.must_change_password) {
-        window.location.href = "/auth/change-password";
-      } else if (role === "admin") {
-        window.location.href = "/admin/dashboard";
-      } else if (role === "finance") {
-        window.location.href = "/finance/dashboard";
-      } else if (role === "manager") {
-        window.location.href = "/manager/dashboard";
-      } else if (role === "master") {
-        window.location.href = "/master";
-      } else {
-        window.location.href = "/operator";
-      }
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan saat masuk");
+    if (!res.ok) {
+      setError(loginErrorMessage(res.status, res.data.message));
       setLoading(false);
+      return;
     }
+
+    // Token ada di httpOnly cookie — tinggal redirect berdasarkan role dari response body
+    const role = res.data.data?.role;
+    if (!role) {
+      setError("Role tidak ditemukan");
+      setLoading(false);
+      return;
+    }
+
+    // Password sementara dari admin: wajib ganti dulu (middleware juga memaksa ini)
+    window.location.href = roleHome(role, res.data.data?.must_change_password);
   };
+
+  const handleGoogleCredential = useCallback(async (credential: string) => {
+    setGoogleLoading(true);
+    setError(null);
+
+    const res = await postJson<GoogleStartBody>("/api/auth/google/start", { credential });
+
+    if (res.ok && res.data.needs_profile && res.data.signup_token) {
+      setGoogleSignup({
+        signup_token: res.data.signup_token,
+        email: res.data.email ?? "",
+        name: res.data.name ?? "",
+      });
+      setGoogleLoading(false);
+      return;
+    }
+
+    if (res.ok && res.data.data?.role) {
+      window.location.href = roleHome(res.data.data.role, res.data.data.must_change_password);
+      return;
+    }
+
+    // 403: "Akun menunggu persetujuan admin" / "Akun dinonaktifkan"; 401/409/500: API message.
+    setError(res.data.message ?? "Masuk dengan Google gagal. Silakan coba lagi.");
+    setGoogleLoading(false);
+  }, []);
+
+  if (googleSignup) {
+    return <RegisterFlow initialGoogle={googleSignup} />;
+  }
 
   const handleCancel = () => {
     setUsername("");
@@ -106,7 +146,7 @@ export default function LoginForm({ initialRole }: LoginFormProps) {
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              disabled={loading}
+              disabled={busy}
               className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#00a0e9] focus:ring-1 focus:ring-[#00a0e9] bg-white text-gray-900 text-sm transition-all"
             />
           </div>
@@ -118,7 +158,7 @@ export default function LoginForm({ initialRole }: LoginFormProps) {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                disabled={loading}
+                disabled={busy}
                 className="w-full pl-4 pr-12 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#00a0e9] focus:ring-1 focus:ring-[#00a0e9] bg-white text-gray-900 text-sm transition-all"
               />
               <button
@@ -133,31 +173,52 @@ export default function LoginForm({ initialRole }: LoginFormProps) {
           </div>
 
           <div className="flex justify-end mt-2">
-              <a
-                href="/auth/forgot-password"
-                className="text-[12px] font-semibold text-[#00a0e9] hover:underline"
-              >
-                Lupa password?
-              </a>
-            </div>
+            <Link
+              href="/auth/forgot-password"
+              className="text-[12px] font-semibold text-[#00a0e9] hover:underline"
+            >
+              Lupa password?
+            </Link>
+          </div>
 
           <div className="flex gap-4 mt-6">
             <button
               type="button"
               onClick={handleCancel}
-              disabled={loading}
-              className="flex-1 py-3 px-4 rounded-xl border border-gray-100 bg-white hover:bg-gray-50 text-gray-800 text-[13px] font-bold transition-all focus:outline-none focus:ring-1 focus:ring-gray-200"
+              disabled={busy}
+              className="flex-1 py-3 px-4 rounded-xl border border-gray-100 bg-white hover:bg-gray-50 text-gray-800 text-[13px] font-bold transition-all focus:outline-none focus:ring-1 focus:ring-gray-200 disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={busy}
               className="flex-1 py-3 px-4 rounded-xl bg-[#009b4c] hover:bg-[#008741] text-white text-[13px] font-bold transition-all shadow-sm focus:outline-none focus:ring-1 focus:ring-[#009b4c] disabled:opacity-50"
             >
               {loading ? "Loading..." : "Login"}
             </button>
           </div>
+
+          {GOOGLE_CLIENT_ID && (
+            <>
+              <div className="flex items-center gap-3 mt-6 text-[11px] font-semibold text-gray-400">
+                <span className="flex-1 h-px bg-gray-200" />
+                atau
+                <span className="flex-1 h-px bg-gray-200" />
+              </div>
+              <div className="flex flex-col gap-2 mt-4">
+                <span className="text-[13px] font-semibold text-gray-800 text-left">Masuk dengan Google</span>
+                <GoogleButton text="signin_with" onCredential={handleGoogleCredential} busy={busy} />
+              </div>
+            </>
+          )}
+
+          <p className="mt-6 text-[12px] text-gray-500 text-center">
+            Belum punya akun?{" "}
+            <Link href="/auth/register" className="font-semibold text-[#00a0e9] hover:underline">
+              Daftar
+            </Link>
+          </p>
         </form>
       </div>
     </div>
