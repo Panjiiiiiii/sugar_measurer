@@ -11,8 +11,6 @@ const PUBLIC_PATHS = [
   "/auth/register",
   "/api/auth/register/",
   "/api/auth/google/",
-  "/api/location",
-  "/api/history",
   "/403",
   "/404",
   "/505",

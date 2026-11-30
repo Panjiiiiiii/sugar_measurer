@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma";
-import { getCurrentUserId, logSugarPriceChange } from "@/lib/sugar-price-log";
+import { logSugarPriceChange } from "@/lib/sugar-price-log";
+import { LOCATION_WRITE_ROLES, requireRole } from "@/lib/auth/role";
 
 export async function GET(
   _request: Request,
@@ -37,6 +38,10 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const guard = await requireRole(LOCATION_WRITE_ROLES);
+  if (!guard.ok) return guard.response;
+  const userId = guard.user.id;
+
   try {
     const { id } = await params;
 
@@ -56,8 +61,6 @@ export async function PUT(
         { status: 404 },
       );
     }
-    const userId = await getCurrentUserId();
-
     await prisma.$transaction(async (tx) => {
       const updated = await tx.location.update({
         where: { id },
@@ -99,6 +102,9 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const guard = await requireRole(LOCATION_WRITE_ROLES);
+  if (!guard.ok) return guard.response;
+
   const { id } = await params;
   const existingLocation = await prisma.location.findUnique({
     where: { id },
