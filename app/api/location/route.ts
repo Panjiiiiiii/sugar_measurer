@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { validateCreateLocationInput } from "@/schema/location";
 import { z } from "zod";
-import { getCurrentUserId, logSugarPriceChange } from "@/lib/sugar-price-log";
+import { logSugarPriceChange } from "@/lib/sugar-price-log";
+import { LOCATION_WRITE_ROLES, requireRole } from "@/lib/auth/role";
 
 interface PaginationMeta {
   number_page: number;
@@ -76,11 +77,13 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const guard = await requireRole(LOCATION_WRITE_ROLES);
+  if (!guard.ok) return guard.response;
+  const userId = guard.user.id;
+
   try {
     const rawData = await request.json();
     const locationData = validateCreateLocationInput(rawData);
-
-    const userId = await getCurrentUserId();
 
     await prisma.$transaction(async (tx) => {
       const location = await tx.location.create({
