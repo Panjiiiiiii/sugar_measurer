@@ -50,5 +50,13 @@ export async function requireRole(allowed: readonly role[]): Promise<RoleGuardRe
   return { ok: true, user: found };
 }
 
+/**
+ * Roles allowed to print weighing receipts (POST /api/print/*).
+ * Only operator reaches ReceiptModal through the app's navigation
+ * (sidebar → Timbangan → add / antrian / edit). Keep in sync with the
+ * "/api/print" entry in ROLE_PREFIX_MAP in middleware.ts.
+ */
+export const PRINT_ROLES = ["operator"] as const satisfies readonly role[];
+
 /** Roles allowed to create, update or delete locations. */
 export const LOCATION_WRITE_ROLES = ["finance", "manager", "admin"] as const satisfies readonly role[];

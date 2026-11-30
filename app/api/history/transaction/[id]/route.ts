@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { formatDateWib } from "@/lib/receipt";
 
 function formatTimeOnly(value: Date) {
     return new Intl.DateTimeFormat("en-GB", {
@@ -80,6 +81,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             transaction_date: formatDisplayDate(transfer.transaction_date),
             loading_in: formatTimeOnly(transfer.loading_in),
             loading_out: transfer.loading_out ? formatTimeOnly(transfer.loading_out) : null,
+            // DD-MM-YYYY (WIB), so reprinted receipts show the transaction's own dates
+            loading_in_date: formatDateWib(transfer.loading_in),
+            loading_out_date: transfer.loading_out ? formatDateWib(transfer.loading_out) : null,
             bruto: transfer.bruto_weight,
             tare: transfer.tarra_weight,
             netto: transfer.netto_weight,

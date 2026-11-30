@@ -12,7 +12,7 @@ import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { ReceiptModal } from "@/components/dashboard/ReceiptModal";
 import { Toast } from "@/components/ui/Toast";
 import { useTheme } from "@/components/ThemeProvider";
-import { fetchScaleWeight } from "@/lib/scale";
+import { fetchScaleWeight, SCALE_FALLBACK_WEIGHT } from "@/lib/scale";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -186,6 +186,9 @@ export default function InputTimbanganPage() {
   // ── Timbangan (weight scale) fetch state — Bruto & Tara ──────────────────
   const [isBrutoLocked, setIsBrutoLocked] = useState(false);
   const [isTaraLocked, setIsTaraLocked] = useState(false);
+  // Last scale read for each field fell back to SCALE_FALLBACK_WEIGHT (scale offline)
+  const [brutoFallback, setBrutoFallback] = useState(false);
+  const [taraFallback, setTaraFallback] = useState(false);
   const [isFetchingBruto, setIsFetchingBruto] = useState(false);
   const [isFetchingTara, setIsFetchingTara] = useState(false);
 
@@ -275,6 +278,7 @@ export default function InputTimbanganPage() {
       setIsFetchingBruto(false);
       setFormData((cur) => ({ ...cur, bruto: String(weight) }));
       setIsBrutoLocked(!isFallback);
+      setBrutoFallback(isFallback);
       if (isFallback) {
         showWarningToast("Timbangan tidak terhubung. Berat diisi default 5 Kg, mohon periksa/ubah manual.");
       }
@@ -294,6 +298,7 @@ export default function InputTimbanganPage() {
     setIsFetchingBruto(false);
     setFormData((cur) => ({ ...cur, bruto: String(weight) }));
     setIsBrutoLocked(!isFallback);
+    setBrutoFallback(isFallback);
     if (isFallback) {
       showWarningToast("Timbangan tidak terhubung. Berat diisi default 5 Kg, mohon periksa/ubah manual.");
     }
@@ -309,6 +314,7 @@ export default function InputTimbanganPage() {
     setIsFetchingTara(false);
     setFormData((cur) => ({ ...cur, tara: String(weight) }));
     setIsTaraLocked(!isFallback);
+    setTaraFallback(isFallback);
     if (isFallback) {
       showWarningToast("Timbangan tidak terhubung. Berat diisi default 5 Kg, mohon periksa/ubah manual.");
     }
@@ -386,6 +392,10 @@ export default function InputTimbanganPage() {
     bruto: formData.bruto, tara: formData.tara,
     netto: nettoKw.toFixed(2), hargaPerKw: hargaVal.toLocaleString("id-ID"),
     total: totalHargaDisplay, operator: authUserName || "-",
+    // New transaction: entry and exit are today (as sent in loading_in / loading_out).
+    nettoKg: String(Math.max(0, brutoVal - taraVal)),
+    brutoFallback: brutoFallback && brutoVal === SCALE_FALLBACK_WEIGHT,
+    taraFallback: taraFallback && taraVal === SCALE_FALLBACK_WEIGHT,
   };
 
   return (
