@@ -36,6 +36,12 @@ const ROLE_OPTIONS = [
 const RESEND_COOLDOWN_SEC = 60;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** { id, name } list from the public endpoint, or null when the request failed. */
+async function fetchPublicLocations(): Promise<Location[] | null> {
+  const res = await getJson<{ data?: Location[] }>("/api/auth/locations");
+  return res.ok && Array.isArray(res.data.data) ? res.data.data : null;
+}
+
 function stepsFor(method: Method | null): { key: Step; label: string }[] {
   return [
     { key: "method", label: "Metode" },
@@ -128,25 +134,36 @@ export default function RegisterFlow({ initialGoogle = null }: RegisterFlowProps
   const [resending, setResending] = useState(false);
   const verifyingRef = useRef(false);
 
-  const fetchLocations = useCallback(async () => {
-    const res = await getJson<{ data?: Location[] }>("/api/auth/locations");
-    if (res.ok && Array.isArray(res.data.data)) {
-      setLocations(res.data.data);
+  const applyLocations = (list: Location[] | null) => {
+    if (list) {
+      setLocations(list);
       setLocationsStatus("ready");
     } else {
       setLocationsStatus("error");
     }
-  }, []);
+  };
 
   const reloadLocations = () => {
     setLocationsStatus("loading");
-    fetchLocations();
+    fetchPublicLocations().then(applyLocations);
   };
 
   useEffect(() => {
+    let cancelled = false;
     // Initial status is already "loading"; state is only set once the request settles.
-    fetchLocations();
-  }, [fetchLocations]);
+    fetchPublicLocations().then((list) => {
+      if (cancelled) return;
+      if (list) {
+        setLocations(list);
+        setLocationsStatus("ready");
+      } else {
+        setLocationsStatus("error");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (resendIn <= 0) return;
